@@ -855,13 +855,20 @@ def detect_environment(
         shutil.which("proot-distro", path=path_env)
     )
 
-    rootfs_dir = resolved_prefix / "var" / "lib" / "proot-distro" / "installed-rootfs" / distro
+    containers_rootfs = resolved_prefix / "var" / "lib" / "proot-distro" / "containers" / distro / "rootfs"
+    legacy_rootfs = resolved_prefix / "var" / "lib" / "proot-distro" / "installed-rootfs" / distro
+    rootfs_dir = containers_rootfs if containers_rootfs.is_dir() else legacy_rootfs
     debian_installed = rootfs_dir.is_dir()
     debian_uvx = rootfs_dir / "root" / ".local" / "bin" / "uvx"
     debian_mcp = rootfs_dir / "root" / ".local" / "bin" / "notebooklm-mcp"
     debian_nlm = rootfs_dir / "root" / ".local" / "bin" / "nlm"
-    debian_uvx_installed = debian_uvx.is_file()
-    debian_nlm_installed = debian_mcp.is_file() or debian_nlm.is_file()
+    debian_uvx_installed = debian_uvx.is_file() or debian_uvx.is_symlink()
+    debian_nlm_installed = (
+        debian_mcp.is_file()
+        or debian_nlm.is_file()
+        or debian_mcp.is_symlink()
+        or debian_nlm.is_symlink()
+    )
 
     runtime_uvx = resolved_runtime_bin / "uvx"
     prefix_uvx = resolved_prefix / "bin" / "uvx"
@@ -1065,9 +1072,12 @@ def build_uvx_shim_script(is_runtime_bridge: bool = True) -> str:
         "fi\n"
         "\n"
         'mkdir -p "$AUTH_DIR" 2>/dev/null || true\n'
-        'ROOTFS="$PREFIX/var/lib/proot-distro/installed-rootfs/$DISTRO"\n'
+        'ROOTFS="$PREFIX/var/lib/proot-distro/containers/$DISTRO/rootfs"\n'
+        'if [ ! -d "$ROOTFS" ]; then\n'
+        '    ROOTFS="$PREFIX/var/lib/proot-distro/installed-rootfs/$DISTRO"\n'
+        'fi\n'
         "\n"
-        'if [ -n "$SUBCMD" ] && [ -x "$ROOTFS/root/.local/bin/$SUBCMD" ]; then\n'
+        'if [ -n "$SUBCMD" ] && { [ -x "$ROOTFS/root/.local/bin/$SUBCMD" ] || [ -L "$ROOTFS/root/.local/bin/$SUBCMD" ]; }; then\n'
         "    _skip_next=0\n"
         '    while [ "$#" -gt 0 ]; do\n'
         '        if [ "$_skip_next" -eq 1 ]; then\n'

@@ -1,92 +1,62 @@
 ---
 name: study-day-init
 description: >-
-  Use this skill when the user asks to create or initialize a NotebookLM study
-  notebook for a specific day from a weekly schedule (e.g. "tạo bài W2D4",
-  "tạo notebook Tuần 1 Ngày 1", "tạo bài Track 1 W1D1"). Automates multi-source
-  validation (URL, YouTube, local PDF/DOCX/audio, Drive, text), notebook
-  creation, source ingestion, Configure Chat prompt merging, and runs the
-  initial /outline automatically.
+  Use this skill when the user asks to create or initialize a study day from a
+  weekly schedule (e.g. "tạo bài W2D4", "tạo bài Track 1 W1D4", "tạo bài Tuần 1
+  Ngày 1"). Handles NotebookLM multi-source setup for `notebooklm` days and
+  local Break-and-Fix / Trade-off Synthesis launch for `lab` and `synthesis` days.
 ---
 
-# Daily Study Notebook Initializer (MCP End-to-End, Multi-Source)
+# Daily Study Initializer (NotebookLM Days + Local Lab / Synthesis Days)
 
-Create a fully configured NotebookLM notebook for a specific study day **without touching NotebookLM's UI** and immediately generate its `/outline`.
+Start any day from `docs/lich-hoc-*.md` cleanly, respecting its `day_mode` (`notebooklm` | `lab` | `synthesis`).
 
-## Step 0: Resolve Target Day & Parse Schedule
+## Step 0: Resolve Target Day & Detect `day_mode`
 
-1. Identify the schedule file (`docs/lich-hoc-tuan-X.md` or `docs/lich-hoc-track-T-tuan-W.md`) and day number (`1..5`) requested by the user. If ambiguous, ask for the exact week/day rather than guessing.
-2. Run the cross-platform helper (`python` or `python3`):
-
-```bash
-python .agents/plugins/notebooklm-study/scripts/study_helper.py parse-day docs/<schedule>.md <day> --include-merged
-```
-
-3. Verify from the JSON output:
-   - `counts.base_prompt_ok == true` (`<= 8,350` chars)
-   - `counts.scope_ok == true` (`<= 1,400` chars)
-   - `counts.merged_ok == true` (`<= 10,000` chars)
-   - `sources` is non-empty.
-   If `merged_ok` is false, stop and report the exact character excess before making any MCP call.
+1. Identify the schedule file (`docs/lich-hoc-*.md`) and day number (`1..5`). If ambiguous, ask rather than guessing.
+2. Run:
+   ```bash
+   python3 .agents/plugins/notebooklm-study/scripts/study_helper.py parse-day docs/<schedule>.md <day> --include-merged
+   ```
+3. Branch on `day_mode`:
+   - **`day_mode == "lab"` (`Break-and-Fix Lab`):** Skip NotebookLM completely. Read the day section, present the exact `labs/` path, reproduction steps, measurement target, and pass criteria, and offer to run/verify the test or inspect the broken scenario right inside Antigravity. **STOP here.**
+   - **`day_mode == "synthesis"` (`Trade-off & Causal Bridge`):** Skip NotebookLM completely. Read the day section, present the constraint-change Trade-off prompt and Causal Bridge question on the **Single Evolving System**, and wait for the user's reasoning before helping them finalize the `wiki/` summary or Gate file. **STOP here.**
+   - **`day_mode == "notebooklm"`:** Verify `counts.base_prompt_ok`, `counts.scope_ok`, `counts.merged_ok`, and non-empty `sources`, then continue to Step 1.
 
 ## Step 1: Validate All Sources (URL / File / Drive / Text)
 
 ```bash
-python .agents/plugins/notebooklm-study/scripts/study_helper.py check-sources --file docs/<schedule>.md --day <day>
+python3 .agents/plugins/notebooklm-study/scripts/study_helper.py check-sources --file docs/<schedule>.md --day <day>
 ```
-
-Verify `"all_ok": true`:
-- Every `url` returns HTTP `200 OK`.
-- Every `file` exists locally with one of NotebookLM's 43 supported extensions.
-- Every `drive` and `text` entry is well-formed.
-If any source fails (broken URL or missing local file in `sources/`), stop and alert the user before creating the notebook.
+Verify `"all_ok": true` before creating any notebook. If any URL/file fails, stop and alert the user.
 
 ## Step 2: Ensure NotebookLM MCP & Auth Readiness
 
-If NotebookLM MCP tools (`notebook_create`, `source_add`, `chat_configure`, `notebook_query_start`) are missing or fail with an authentication error (`UNAUTHENTICATED` / expired cookies), run `python .agents/plugins/notebooklm-study/scripts/study_helper.py check-env --live` and activate the **`notebooklm-connect`** skill (alongside `study-init` health check) to resolve `uv`, Android `proot`/remote shim, or auth cookies cleanly across Windows, macOS, Linux, and Android.
+If NotebookLM MCP tools (`notebook_create`, `source_add`, `chat_configure`, `notebook_query_start`) are missing or return auth errors, run `python3 .agents/plugins/notebooklm-study/scripts/study_helper.py check-env --live` and invoke **`notebooklm-connect`**.
 
 ## Step 3: Create Notebook, Add All Sources & Configure Chat via MCP
 
-Execute these MCP calls in strict order:
-
-1. **Create notebook:**
-   - Call `notebook_create(title=<notebook_title>)`.
-   - Record `notebook_id`.
-2. **Add all sources non-blockingly (`wait=False` ALWAYS):**
-   - **URL / YouTube sources** (all `type == "url"` entries batched in 1 call):
-     `source_add(notebook_id=<notebook_id>, source_type="url", urls=[...], wait=False)`
-   - **Local files** (each `type == "file"` entry):
-     `source_add(notebook_id=<notebook_id>, source_type="file", file_path=<abs_file_path>, wait=False)`
-   - **Google Drive documents** (each `type == "drive"` entry):
-     `source_add(notebook_id=<notebook_id>, source_type="drive", document_id=<document_id>, doc_type=<doc_type>, wait=False)`
-   - **Pasted text sources** (each `type == "text"` entry):
-     `source_add(notebook_id=<notebook_id>, source_type="text", title=<title>, text=<text>, wait=False)`
-   - **NEVER** pass `wait=True` on batches (sequential 120s waits risk MCP timeouts).
-3. **Wait until every source is indexed:**
-   - Poll `notebook_get(notebook_id=<notebook_id>)` (short pauses between calls if needed) until all expected sources appear with resolved titles and none are in processing/error state (`status == 2` or `status` omitted once title is populated). If any source errors out, report which source failed.
-4. **Configure Chat (`chat_configure`):**
-   - Call:
-     ```
-     chat_configure(
-       notebook_id=<notebook_id>,
-       goal="custom",
-       custom_prompt=<merged_prompt>,
-       response_length="longer"
-     )
-     ```
+Execute in strict order:
+1. `notebook_create(title=<notebook_title>)` → record `notebook_id`.
+2. Add all sources non-blockingly (`wait=False` ALWAYS):
+   - URLs batched: `source_add(notebook_id=..., source_type="url", urls=[...], wait=False)`
+   - Files: `source_add(notebook_id=..., source_type="file", file_path=<abs_file_path>, wait=False)`
+   - Drive: `source_add(notebook_id=..., source_type="drive", document_id=<id>, doc_type=<type>, wait=False)`
+   - Text: `source_add(notebook_id=..., source_type="text", title=<title>, text=<text>, wait=False)`
+3. Poll `notebook_get(notebook_id=...)` until all expected sources appear indexed with no errors.
+4. `chat_configure(notebook_id=<notebook_id>, goal="custom", custom_prompt=<merged_prompt>, response_length="longer")`.
 
 ## Step 4: Run `/outline` Immediately
 
-1. Start the query asynchronously to avoid client timeouts:
-   - Call `notebook_query_start(notebook_id=<notebook_id>, query="/outline")`.
-   - Poll `notebook_query_status(query_id=<query_id>)` until `status == "completed"`.
-2. Record `result.conversation_id` and `result.answer` (the generated `/outline`).
+1. `notebook_query_start(notebook_id=<notebook_id>, query="/outline")`.
+2. Poll `notebook_query_status(query_id=<query_id>)` until `status == "completed"`.
+3. Record `result.conversation_id` and `result.answer`.
 
-## Step 5: Persist Active Study State & Present Result
+## Step 5: Persist Active State & Present Result
 
-1. Save active session metadata (gitignored under `.state/`):
+1. Save active session metadata:
    ```bash
-   python .agents/plugins/notebooklm-study/scripts/study_helper.py state-set \
+   python3 .agents/plugins/notebooklm-study/scripts/study_helper.py state-set \
      --notebook-id "<notebook_id>" \
      --title "<notebook_title>" \
      --conversation-id "<conversation_id>" \
@@ -94,8 +64,8 @@ Execute these MCP calls in strict order:
      --day <day> \
      --raw-file "<raw_file>"
    ```
-2. Respond to the user with:
-   - Clickable link to the notebook: `https://notebook.google.com/notebook/<notebook_id>` (ready to continue on Web or Mobile too).
-   - Brief confirmation: source breakdown ready + merged `Configure Chat` char count (`X / 10,000`).
-   - **Verbatim `/outline` returned by NotebookLM (`result.answer`).**
-   - Short hint: *"Gõ `/teach` ngay tại đây để học trên Antigravity (tự đồng bộ lên NotebookLM — có thể hạ xuống `Gemini 3.8 Flash (Low / Medium)` hoặc `Claude Sonnet 5.5 (Low)` cho mượt và tiết kiệm quota), hoặc mở link trên điện thoại học rồi quay lại nhắn `đồng bộ`."*
+2. Respond with:
+   - Notebook URL: `https://notebook.google.com/notebook/<notebook_id>`
+   - Source breakdown + merged `Configure Chat` char count (`X / 10,000`).
+   - **Verbatim `/outline` (`result.answer`).**
+   - Short hint to run `/teach` right here (or continue on Mobile/Web and return with `đồng bộ`).

@@ -14,7 +14,10 @@ Subcommands:
   compose-prompt <schedule_path> <day_number> [--out <output_path>]
   check-sources [--file <schedule_path> [--day <day_number>]] [--skip-urls]
   check-urls [--file <schedule_path> [--day <day_number>]] [url ...]
-  check-week <schedule_path> [--skip-urls]
+  check-week <schedule_path> [--skip-urls] [--strict]
+  audit-week <schedule_path> [--strict]
+  check-gate <gate_path_or_stage> [--allow-pending]
+  check-scope --hours H --weekly-hours W --employable-weeks E [--roles N] [--is-fullstack-entry] [--max-stage T1..T4]
   check-env [--live]
   state-get
   state-set --notebook-id ID --title TITLE [--conversation-id CID]
@@ -61,9 +64,32 @@ STATE_FILE = PLUGIN_DIR / ".state" / "active-notebook.json"
 MAX_BASE_PROMPT_CHARS = 8350
 MAX_SCOPE_CHARS = 1400
 MAX_MERGED_CHARS = 10000
+MAX_CORE_CONCEPTS_PER_WEEK = 2
+MAX_ACTIVE_SEASON_WEEKS = 20.0
+MAX_EMPLOYABLE_WEEKS = 12.0
+VALID_STAGES: tuple[str, ...] = ("T1", "T2", "T3", "T4")
+PREMATURE_T3_T4_KEYWORDS: tuple[str, ...] = (
+    "Fiber Lanes",
+    "Orinoco GC",
+    "Turboshaft",
+    "Sea of Nodes",
+    "MVCC",
+    "WAL",
+    "8KB Heap Page",
+    "Sharding",
+    "Kubernetes",
+    "Raft",
+    "PACELC",
+    "WasmGC",
+    "eBPF",
+    "Service Mesh",
+    "CRDT",
+)
 MERGE_HEADER = "\n\n---\n\n## THIẾT LẬP BUỔI HỌC HÔM NAY\n\n"
 SYSTEM_MARKER = "# SYSTEM INSTRUCTION"
 MIN_NLM_VERSION = "0.16.5"
+WIKI_DIR = VAULT_ROOT / "wiki"
+GATES_DIR = VAULT_ROOT / "docs" / "gates"
 
 # Exact 43 official extensions accepted by `notebooklm-mcp-cli` `source_add(source_type="file")`
 OFFICIAL_FILE_EXTENSIONS: frozenset[str] = frozenset(
@@ -300,15 +326,36 @@ def extract_sources(body: str) -> list[dict[str, Any]]:
     return sources
 
 
+def detect_day_mode(heading: str, body: str) -> str:
+    """Classify a schedule day as 'notebooklm', 'lab', or 'synthesis'."""
+    combined_head = heading.lower()
+    if (
+        "[lab]" in combined_head
+        or "break-and-fix" in combined_head
+        or re.search(r"mode:\s*(?:🛠️\s*)?break-and-fix-lab", body, re.IGNORECASE)
+    ):
+        return "lab"
+    if (
+        "[synthesis]" in combined_head
+        or "[bridge]" in combined_head
+        or "cầu nối nhân quả" in combined_head
+        or re.search(r"mode:\s*(?:⚖️\s*)?trade-off-synthesis", body, re.IGNORECASE)
+    ):
+        return "synthesis"
+    return "notebooklm"
+
+
 def parse_day_section(schedule_path: Path, section: dict[str, Any]) -> dict[str, Any]:
     body = section["body"]
     heading = section["heading"]
     day_num = section["day"]
 
     completed = ("✅" in heading) or ("Đã hoàn thành" in heading)
+    day_mode = detect_day_mode(heading, body)
+    is_notebooklm_day = day_mode == "notebooklm"
 
     topic = re.sub(
-        r"^#{2,3}\s+(?:✅\s*|📆\s*)?Ngày\s+\d+\s*[—:\-–]?\s*",
+        r"^#{2,3}\s+(?:✅\s*|📆\s*|🛠️\s*|⚖️\s*)?Ngày\s+\d+\s*[—:\-–]?\s*",
         "",
         heading,
         flags=re.IGNORECASE,
@@ -338,11 +385,13 @@ def parse_day_section(schedule_path: Path, section: dict[str, Any]) -> dict[str,
     )
     if scope_sec:
         scope_block = scope_sec.group(1).strip()
-    else:
+    elif is_notebooklm_day:
         fallback_fence = re.search(r"```(?:text|txt)?\n(.*?)\n```", body, re.DOTALL)
         scope_block = fallback_fence.group(1).strip() if fallback_fence else ""
+    else:
+        scope_block = ""
 
-    sources = [] if completed else extract_sources(body)
+    sources = [] if (completed or not is_notebooklm_day) else extract_sources(body)
     urls = [s["url"] for s in sources if s["type"] == "url"]
 
     base_prompt = load_base_prompt()
@@ -350,27 +399,37 @@ def parse_day_section(schedule_path: Path, section: dict[str, Any]) -> dict[str,
         f"{base_prompt}{MERGE_HEADER}{scope_block}" if scope_block else base_prompt
     )
 
+    if not is_notebooklm_day:
+        scope_ok = len(scope_block) == 0 or len(scope_block) <= MAX_SCOPE_CHARS
+        content_ok = len([ln for ln in body.splitlines() if ln.strip()]) >= 4
+    else:
+        scope_ok = 0 < len(scope_block) <= MAX_SCOPE_CHARS if not completed else True
+        content_ok = True
+
     return {
         "schedule_file": str(schedule_path.relative_to(VAULT_ROOT)).replace("\\", "/")
         if schedule_path.is_relative_to(VAULT_ROOT)
         else str(schedule_path),
         "day": day_num,
         "format": section["format"],
+        "day_mode": day_mode,
+        "is_notebooklm_day": is_notebooklm_day,
         "completed": completed,
         "heading": heading,
         "topic": topic_plain,
-        "notebook_title": notebook_title,
-        "raw_file": raw_file,
+        "notebook_title": notebook_title if is_notebooklm_day else None,
+        "raw_file": raw_file if is_notebooklm_day else None,
         "sources": sources,
         "urls": urls,
         "scope_block": scope_block,
+        "content_ok": content_ok,
         "counts": {
             "base_prompt_chars": len(base_prompt),
             "base_prompt_max": MAX_BASE_PROMPT_CHARS,
             "base_prompt_ok": len(base_prompt) <= MAX_BASE_PROMPT_CHARS,
             "scope_chars": len(scope_block),
             "scope_max": MAX_SCOPE_CHARS,
-            "scope_ok": 0 < len(scope_block) <= MAX_SCOPE_CHARS if not completed else True,
+            "scope_ok": scope_ok,
             "merged_chars": len(merged_prompt),
             "merged_max": MAX_MERGED_CHARS,
             "merged_ok": len(merged_prompt) <= MAX_MERGED_CHARS,
@@ -616,6 +675,234 @@ def cmd_check_urls(args: argparse.Namespace) -> int:
     return 0 if all_ok else 1
 
 
+def _collect_wiki_slugs() -> set[str]:
+    slugs: set[str] = set()
+    if not WIKI_DIR.exists():
+        return slugs
+    for md in WIKI_DIR.rglob("*.md"):
+        slugs.add(md.stem)
+        try:
+            head = md.read_text(encoding="utf-8", errors="ignore")[:1500]
+            if head.startswith("---"):
+                end = head.find("\n---", 3)
+                if end != -1:
+                    fm = head[3:end]
+                    m_aliases = re.search(r"aliases:\s*\[([^\]]*)\]", fm)
+                    if m_aliases:
+                        for item in m_aliases.group(1).split(","):
+                            cleaned = item.strip().strip('"').strip("'")
+                            if cleaned:
+                                slugs.add(cleaned)
+                    for m_line in re.finditer(r"^\s*-\s*([^\n]+)$", fm, re.MULTILINE):
+                        pass
+                    m_block = re.search(r"aliases:\s*\n((?:\s+-\s+[^\n]+\n?)+)", fm)
+                    if m_block:
+                        for line in m_block.group(1).splitlines():
+                            cleaned = re.sub(r"^\s*-\s*", "", line).strip().strip('"').strip("'")
+                            if cleaned:
+                                slugs.add(cleaned)
+        except OSError:
+            continue
+    return slugs
+
+
+def _parse_frontmatter(text: str) -> dict[str, Any]:
+    text = text.replace("\r\n", "\n")
+    if not text.startswith("---\n"):
+        return {}
+    end = text.find("\n---", 4)
+    if end == -1:
+        return {}
+    fm: dict[str, Any] = {}
+    for line in text[4:end].splitlines():
+        if ":" in line and not line.startswith((" ", "\t", "-")):
+            k, v = line.split(":", 1)
+            fm[k.strip()] = v.strip().strip('"').strip("'")
+    return fm
+
+
+def _resolve_gate_file(gate_ref: str) -> Path:
+    ref = gate_ref.strip()
+    if re.fullmatch(r"T[2-4]", ref, re.IGNORECASE):
+        stage_l = ref.lower()
+        if GATES_DIR.exists():
+            matches = sorted(GATES_DIR.glob(f"gate-{stage_l}*.md"))
+            if matches:
+                return matches[0]
+        return GATES_DIR / f"gate-{stage_l}.md"
+    return resolve_vault_path(ref)
+
+
+def _inspect_gate(gate_ref: str) -> dict[str, Any]:
+    gate_path = _resolve_gate_file(gate_ref)
+    if not gate_path.exists():
+        return {
+            "gate": gate_ref,
+            "path": str(gate_path),
+            "exists": False,
+            "status": "missing",
+            "sections_ok": False,
+            "passed": False,
+            "error": f"Gate file not found: {gate_path}",
+        }
+    text = read_text_normalized(gate_path)
+    fm = _parse_frontmatter(text)
+    status = fm.get("status", "pending").lower()
+    stage = fm.get("stage", "").upper()
+    has_hand_trace = bool(re.search(r"hand-trace", text, re.IGNORECASE))
+    has_break_fix = bool(re.search(r"break-and-fix", text, re.IGNORECASE))
+    requires_tradeoff = stage == "T4" or "t3-to-t4" in gate_path.name.lower() or "t4" in gate_path.name.lower()
+    has_tradeoff = bool(re.search(r"trade-off|incident|adr|rfc", text, re.IGNORECASE))
+    sections_ok = has_hand_trace and has_break_fix and (has_tradeoff if requires_tradeoff else True)
+    return {
+        "gate": gate_ref,
+        "path": str(gate_path),
+        "exists": True,
+        "stage": stage or None,
+        "status": status,
+        "has_hand_trace": has_hand_trace,
+        "has_break_fix": has_break_fix,
+        "has_tradeoff_or_incident": has_tradeoff,
+        "requires_tradeoff_or_incident": requires_tradeoff,
+        "sections_ok": sections_ok,
+        "passed": status == "passed" and sections_ok,
+    }
+
+
+def _strip_backlog_section(text: str) -> str:
+    return re.sub(
+        r"🎒\s*DEEP-DIVE BACKLOG[^\n]*\n.*?(?=\n(?:```|#{2,4}\s)|\Z)",
+        "",
+        text,
+        flags=re.DOTALL | re.IGNORECASE,
+    )
+
+
+def _extract_week_meta_block(text: str) -> str:
+    m = re.search(r"```(?:week-meta)\n(.*?)\n```", text, re.DOTALL | re.IGNORECASE)
+    if m:
+        return m.group(1)
+    # Fallback: header section before first day heading
+    m_head = re.search(r"\A(.*?)(?=\n#{2,3}\s+(?:✅\s*|📆\s*|🛠️\s*|⚖️\s*)?Ngày\s+\d+\b|\Z)", text, re.DOTALL | re.IGNORECASE)
+    return m_head.group(1) if m_head else text[:2000]
+
+
+def audit_week_metadata(text: str, days_report: list[dict[str, Any]], strict: bool = False) -> dict[str, Any]:
+    meta_block = _extract_week_meta_block(text)
+    stage_m = re.search(r"^\s*(?:>\s*)?(?:[-*]\s*)?(?:\*\*)?Stage(?:\*\*)?\s*:\s*`?(T[1-4])`?", meta_block, re.MULTILINE | re.IGNORECASE)
+    if not stage_m:
+        return {
+            "legacy_format": True,
+            "strict": strict,
+            "stage": None,
+            "core_concepts": [],
+            "cognitive_load_ok": not strict,
+            "prerequisites_ok": True,
+            "missing_prerequisites": [],
+            "gate_ok": True,
+            "gate_check": None,
+            "zero_jump_ok": True,
+            "zero_jump_leaks": [],
+            "arc_70_30_ok": True,
+            "all_audits_ok": not strict,
+            "note": "Legacy schedule format without week-meta Stage field; skipped strict Spiral audits."
+            if not strict
+            else "Missing required week-meta Stage field (expected T1 | T2 | T3 | T4).",
+        }
+
+    stage = stage_m.group(1).upper()
+
+    # Core concepts (comma/semicolon separated or sub-bullets)
+    core_concepts: list[str] = []
+    cc_m = re.search(r"^\s*(?:>\s*)?(?:[-*]\s*)?(?:\*\*)?Core Concepts(?:\*\*)?\s*:\s*(.*)$", meta_block, re.MULTILINE | re.IGNORECASE)
+    if cc_m:
+        inline_val = cc_m.group(1).strip()
+        if inline_val:
+            core_concepts = [c.strip().strip("`") for c in re.split(r"[;,]", inline_val) if c.strip()]
+        else:
+            after = meta_block[cc_m.end():]
+            for line in after.splitlines():
+                if not line.strip():
+                    if core_concepts:
+                        break
+                    continue
+                b_m = re.match(r"^\s*(?:>\s*)?(?:\d+\.|[-*])\s+(.+)$", line)
+                if b_m:
+                    core_concepts.append(b_m.group(1).strip())
+                else:
+                    break
+    cognitive_load_ok = 1 <= len(core_concepts) <= MAX_CORE_CONCEPTS_PER_WEEK
+
+    # Prerequisites wikilink check
+    wiki_slugs = _collect_wiki_slugs()
+    prereq_m = re.search(r"^\s*(?:>\s*)?(?:[-*]\s*)?(?:\*\*)?Prerequisites(?:\*\*)?\s*:\s*(.*)$", meta_block, re.MULTILINE | re.IGNORECASE)
+    missing_prereqs: list[str] = []
+    if prereq_m:
+        prereq_line = prereq_m.group(1)
+        for wl in re.findall(r"\[\[([^\]|]+)(?:\|[^\]]*)?\]\]", prereq_line):
+            slug = wl.strip()
+            if slug and slug not in wiki_slugs:
+                missing_prereqs.append(slug)
+    prerequisites_ok = len(missing_prereqs) == 0
+
+    # Gate check
+    gate_ok = True
+    gate_check: dict[str, Any] | None = None
+    gate_m = re.search(r"^\s*(?:>\s*)?(?:[-*]\s*)?(?:\*\*)?Gate Required(?:\*\*)?\s*:\s*`?([^\n`]+)`?", meta_block, re.MULTILINE | re.IGNORECASE)
+    if gate_m:
+        gate_val = gate_m.group(1).strip()
+        if gate_val.lower() not in ("none", "không", "n/a", "-", ""):
+            gate_check = _inspect_gate(gate_val)
+            gate_ok = bool(gate_check["passed"])
+
+    # Zero-Jump leak scan on active checklists for T1/T2
+    zero_jump_leaks: list[dict[str, Any]] = []
+    if stage in ("T1", "T2"):
+        for sec in extract_day_sections(text):
+            cleaned_body = _strip_backlog_section(sec["body"])
+            found_terms = [
+                kw
+                for kw in PREMATURE_T3_T4_KEYWORDS
+                if re.search(r"\b" + re.escape(kw) + r"\b", cleaned_body, re.IGNORECASE)
+            ]
+            if found_terms:
+                zero_jump_leaks.append({"day": sec["day"], "leaks": found_terms})
+    zero_jump_ok = len(zero_jump_leaks) == 0
+
+    # 70/30 arc check (5-day standard week)
+    day_count = len(days_report)
+    nb_days = sum(1 for d in days_report if d.get("day_mode") == "notebooklm")
+    lab_days = sum(1 for d in days_report if d.get("day_mode") == "lab")
+    arc_70_30_ok = True if day_count < 5 else (nb_days <= 4 and lab_days >= 1)
+
+    all_audits_ok = (
+        cognitive_load_ok
+        and prerequisites_ok
+        and gate_ok
+        and zero_jump_ok
+        and arc_70_30_ok
+    )
+    return {
+        "legacy_format": False,
+        "strict": strict,
+        "stage": stage,
+        "core_concepts": core_concepts,
+        "core_concept_count": len(core_concepts),
+        "max_core_concepts": MAX_CORE_CONCEPTS_PER_WEEK,
+        "cognitive_load_ok": cognitive_load_ok,
+        "prerequisites_ok": prerequisites_ok,
+        "missing_prerequisites": missing_prereqs,
+        "gate_ok": gate_ok,
+        "gate_check": gate_check,
+        "zero_jump_ok": zero_jump_ok,
+        "zero_jump_leaks": zero_jump_leaks,
+        "notebooklm_days": nb_days,
+        "lab_days": lab_days,
+        "arc_70_30_ok": arc_70_30_ok,
+        "all_audits_ok": all_audits_ok,
+    }
+
+
 def cmd_check_week(args: argparse.Namespace) -> int:
     path = resolve_vault_path(args.schedule)
     text = read_text_normalized(path)
@@ -627,12 +914,18 @@ def cmd_check_week(args: argparse.Namespace) -> int:
         parsed = parse_day_section(path, sec)
         src_results = (
             []
-            if parsed["completed"]
+            if (parsed["completed"] or not parsed["is_notebooklm_day"])
             else validate_sources(parsed["sources"], skip_urls=args.skip_urls)
         )
         sources_ok = all(r["ok"] for r in src_results) if src_results else True
         c = parsed["counts"]
-        day_ok = c["base_prompt_ok"] and c["scope_ok"] and c["merged_ok"] and sources_ok
+        day_ok = (
+            c["base_prompt_ok"]
+            and c["scope_ok"]
+            and c["merged_ok"]
+            and sources_ok
+            and parsed["content_ok"]
+        )
         if not day_ok:
             all_ok = False
         by_type: dict[str, int] = {}
@@ -641,11 +934,14 @@ def cmd_check_week(args: argparse.Namespace) -> int:
         days_report.append(
             {
                 "day": parsed["day"],
+                "day_mode": parsed["day_mode"],
+                "is_notebooklm_day": parsed["is_notebooklm_day"],
                 "completed": parsed["completed"],
                 "notebook_title": parsed["notebook_title"],
                 "raw_file": parsed["raw_file"],
                 "source_count": len(parsed["sources"]),
                 "source_types": by_type,
+                "content_ok": parsed["content_ok"],
                 "counts": c,
                 "sources_ok": sources_ok,
                 "failed_sources": [r for r in src_results if not r["ok"]],
@@ -653,12 +949,17 @@ def cmd_check_week(args: argparse.Namespace) -> int:
             }
         )
 
+    audit = audit_week_metadata(text, days_report, strict=bool(getattr(args, "strict", False)))
+    if not audit["all_audits_ok"]:
+        all_ok = False
+
     print(
         json.dumps(
             {
                 "schedule_file": str(path),
                 "day_count": len(days_report),
                 "all_ok": all_ok,
+                "audit": audit,
                 "days": days_report,
             },
             ensure_ascii=False,
@@ -666,6 +967,77 @@ def cmd_check_week(args: argparse.Namespace) -> int:
         )
     )
     return 0 if all_ok else 1
+
+
+def cmd_audit_week(args: argparse.Namespace) -> int:
+    path = resolve_vault_path(args.schedule)
+    text = read_text_normalized(path)
+    sections = extract_day_sections(text)
+    days_report = [parse_day_section(path, sec) for sec in sections]
+    audit = audit_week_metadata(text, days_report, strict=bool(args.strict))
+    print(json.dumps({"schedule_file": str(path), "day_count": len(days_report), **audit}, ensure_ascii=False, indent=2))
+    return 0 if audit["all_audits_ok"] else 1
+
+
+def cmd_check_gate(args: argparse.Namespace) -> int:
+    result = _inspect_gate(args.gate)
+    ok = result["sections_ok"] and result["exists"] if args.allow_pending else result["passed"]
+    result["ok"] = ok
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 0 if ok else 1
+
+
+def cmd_check_scope(args: argparse.Namespace) -> int:
+    if args.weekly_hours <= 0:
+        raise ValueError("--weekly-hours must be > 0")
+    total_weeks = round(args.hours / args.weekly_hours, 2)
+    max_stage = args.max_stage.upper()
+    violations: list[str] = []
+
+    if args.roles != 1:
+        violations.append(
+            f"Single-Role Rule violated: roles={args.roles} (expected 1 target JD per Active Season)."
+        )
+    if total_weeks > MAX_ACTIVE_SEASON_WEEKS:
+        violations.append(
+            f"Horizon Cap violated: {total_weeks} weeks > {MAX_ACTIVE_SEASON_WEEKS} weeks ({args.hours}h @ {args.weekly_hours}h/week)."
+        )
+    if args.is_fullstack_entry and max_stage not in ("T1", "T2"):
+        violations.append(
+            f"Breadth x Depth Conservation violated: Full-Stack entry Season 1 must lock ceiling to T1/T2 (got {max_stage})."
+        )
+    if args.employable_weeks > MAX_EMPLOYABLE_WEEKS:
+        violations.append(
+            f"Time-to-Employable Gate violated: T2 milestone at week {args.employable_weeks} > {MAX_EMPLOYABLE_WEEKS} weeks."
+        )
+
+    triggered = len(violations) > 0
+    if triggered:
+        recommendation = (
+            "Trim Season 1 to 1 Target JD, <= 20 weeks, and T2 Job-Ready <= 12 weeks; "
+            "for Full-Stack Junior keep 1 unified language stack capped at T2; "
+            "park excess modules or T3-T4 horizons in .backup-horizons/."
+        )
+    else:
+        recommendation = "Scope fits within Season 1 guardrails; safe to present Blueprint for approval."
+
+    payload = {
+        "ok": not triggered,
+        "circuit_breaker_triggered": triggered,
+        "roles": args.roles,
+        "hours": args.hours,
+        "weekly_hours": args.weekly_hours,
+        "total_weeks": total_weeks,
+        "max_season_weeks": MAX_ACTIVE_SEASON_WEEKS,
+        "employable_weeks": args.employable_weeks,
+        "max_employable_weeks": MAX_EMPLOYABLE_WEEKS,
+        "is_fullstack_entry": bool(args.is_fullstack_entry),
+        "max_stage": max_stage,
+        "violations": violations,
+        "recommendation": recommendation,
+    }
+    print(json.dumps(payload, ensure_ascii=False, indent=2))
+    return 0 if not triggered else 1
 
 
 def _run_live_doctor(uvx_path: str) -> dict[str, Any]:
@@ -958,10 +1330,30 @@ def build_parser() -> argparse.ArgumentParser:
     s_cu.add_argument("urls", nargs="*", help="Direct URLs to check")
     s_cu.set_defaults(func=cmd_check_urls)
 
-    s_cw = sub.add_parser("check-week", help="Audit all days, budgets, and multi-source entries in a schedule")
+    s_cw = sub.add_parser("check-week", help="Audit all days, budgets, Zero-Jump, and multi-source entries in a schedule")
     s_cw.add_argument("schedule", help="Path to docs/lich-hoc-*.md")
     s_cw.add_argument("--skip-urls", action="store_true", help="Skip live HTTP checks")
+    s_cw.add_argument("--strict", action="store_true", help="Require week-meta Stage/Core Concepts/Zero-Jump audits")
     s_cw.set_defaults(func=cmd_check_week)
+
+    s_aw = sub.add_parser("audit-week", help="Run Zero-Jump, cognitive load (<=2 core concepts), prerequisite, and gate audits")
+    s_aw.add_argument("schedule", help="Path to docs/lich-hoc-*.md")
+    s_aw.add_argument("--strict", action="store_true", help="Fail if week-meta header is missing")
+    s_aw.set_defaults(func=cmd_audit_week)
+
+    s_cg = sub.add_parser("check-gate", help="Verify Tier Promotion Gate status and required sections")
+    s_cg.add_argument("gate", help="Path to docs/gates/gate-*.md or stage (T2, T3, T4)")
+    s_cg.add_argument("--allow-pending", action="store_true", help="Pass if structure is valid even while status is pending")
+    s_cg.set_defaults(func=cmd_check_gate)
+
+    s_csc = sub.add_parser("check-scope", help="Enforce 3-Lock Hard Scope Circuit Breaker (Breadth x Depth <= 20 weeks)")
+    s_csc.add_argument("--hours", type=float, required=True, help="Total estimated hours for Active Season 1")
+    s_csc.add_argument("--weekly-hours", type=float, required=True, help="Learner's realistic weekly study hours")
+    s_csc.add_argument("--employable-weeks", type=float, required=True, help="Estimated week number to reach T2 Job-Ready")
+    s_csc.add_argument("--roles", type=int, default=1, help="Number of distinct target JDs/roles (must be 1)")
+    s_csc.add_argument("--is-fullstack-entry", action="store_true", help="Lock Season 1 ceiling to T1/T2 for Full-Stack entry")
+    s_csc.add_argument("--max-stage", default="T4", choices=["T1", "T2", "T3", "T4"], help="Highest stage included in Season 1")
+    s_csc.set_defaults(func=cmd_check_scope)
 
     s_ce = sub.add_parser("check-env", help="Run cross-platform health check for uv, auth, prompt, and vault")
     s_ce.add_argument("--live", action="store_true", help="Also run `uvx nlm doctor` for live auth/version verification")
