@@ -40,7 +40,7 @@ Generate a complete, validated weekly schedule (`docs/lich-hoc-*.md`) anchored t
    - `Gate Required`: `none` for `T1`/`T2`; `docs/gates/gate-t2-job-ready.md` for `T3`; `docs/gates/gate-t3-under-the-hood.md` for `T4`.
 
 2. **Standard 5-Day Mastery Arc (70/30 Split):**
-   - **Ngày 1–2 (`notebooklm` — ~70% Invariant Principles):** Teach the underlying 1–2 principles via `16mslab` 4-step sequence (*Pain on Living System → Analogy → Hand-Trace → Term/Trade-off*), with `Lesson Scope <= 1,400` chars and 2–4 authoritative sources.
+   - **Ngày 1–2 (`notebooklm` — ~70% Invariant Principles):** Teach the underlying 1–2 principles via the 4-step Pain-First sequence (*Pain on Living System → Analogy → Hand-Trace → Term/Trade-off*), with `Lesson Scope <= 1,400` chars and 2–4 authoritative sources.
    - **Ngày 3 (`notebooklm` — ~30% Tooling Mapping):** Map those exact same 1–2 principles onto the concrete tool/framework/API used in the **Single Evolving System** (`Lesson Scope <= 1,400` chars).
    - **Ngày 4 (`[LAB]` — `Break-and-Fix Lab`, no new NotebookLM theory):** Heading must include `[LAB]` or `Break-and-Fix`. Specify exact `labs/` scenario path, bug to reproduce/trigger, measurement tool, fix criteria, and before/after evidence. No `Lesson Scope` or external URL required.
    - **Ngày 5 (`[SYNTHESIS]` — `Trade-off & Causal Bridge`, no new NotebookLM theory):** Heading must include `[SYNTHESIS]` or `Cầu nối nhân quả`. Include wiki synthesis checklist, 1 constraint-change trade-off prompt on the **Single Evolving System**, and 1 **Causal Bridge** question leading to the next week/threshold.

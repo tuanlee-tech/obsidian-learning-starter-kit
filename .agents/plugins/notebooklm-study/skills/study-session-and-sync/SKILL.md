@@ -48,7 +48,7 @@ Handles all interactive learning turns via NotebookLM MCP and one-command lesson
 1. **Fetch `/export`** via `chat_get` (or trigger `"/export"` if absent).
 2. **Clean wrapper fences & save to `raw/`** so the file starts directly with `---` (use `raw_file` from active state / `parse-day`).
 3. **Run Full Automated `CLAUDE.md` Pipeline (No Pause Unless `BLOCKED`):**
-   1. **`/pre-ingest`**: Normalize YAML/LaTeX/Mermaid/Markdown tables directly in `raw/`, verify factual claims against authoritative sources, run **4-Step `16mslab` Audit & Auto-Enrich** (*Pain/Symptom → Analogy → Step-by-Step Hand-Trace → Term/Tool & First-Principle Trade-off* + `Zero-Tab Glossary` + `Causal Bridge`), enforce 2-way Flashcards ↔ Body sync, and add internal `[[wikilinks]]`. **STOP if `BLOCKED`.**
+   1. **`/pre-ingest`**: Normalize YAML/LaTeX/Mermaid/Markdown tables directly in `raw/`, verify factual claims against authoritative sources, run **4-Step Pain-First Audit & Auto-Enrich** (*Pain/Symptom → Analogy → Step-by-Step Hand-Trace → Term/Tool & First-Principle Trade-off* + `Zero-Tab Glossary` + `Causal Bridge`), enforce 2-way Flashcards ↔ Body sync, and add internal `[[wikilinks]]`. **STOP if `BLOCKED`.**
    2. **`/ingest` (5-Point Full Cascade Sync):**
       - Point 1: Finalize `raw/` body.
       - Point 2: Sync `## 🃏 BỘ FLASHCARDS TỔNG HỢP` in `raw/`.
