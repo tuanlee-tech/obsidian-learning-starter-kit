@@ -72,6 +72,22 @@ _Avoid_: Thành phần rỗng, wrapper vô nghĩa
 Hiện vật thực chiến ngắn gọn dùng được ngay (đoạn mã, phác đồ, điều khoản mẫu hoặc bảng tính) gắn trực tiếp vào từng mục giảng để neo kiến thức vào công việc thật.
 _Avoid_: Giảng chay lý thuyết không có hiện vật minh họa
 
+**Atomic Micro-Turn**:
+Một nhịp giảng dạy ngắn chỉ tập trung giải quyết trọn vẹn đúng một cơ chế hoặc một điểm gãy duy nhất trước khi dừng lại kiểm chứng, thay vì gom nhiều chủ đề vào cùng một lượt.
+_Avoid_: Nhồi hai ba chủ đề lớn vào một tin nhắn
+
+**Experiential Contrast Flow**:
+Dòng chảy dẫn dắt đi từ tình huống/hiện vật theo thói quen cũ còn lỗ hổng và ẩn dụ đời thường dễ hình dung, xuyên xuống cơ chế nhân quả gốc kèm giải nghĩa thuật ngữ cuốn chiếu trong câu văn, rồi mới lật sang chuẩn thực chiến và bộ câu hỏi tự kiểm.
+_Avoid_: Đổ danh sách định nghĩa kiểu từ điển ngay đầu bài, giấu tình huống lỗi ban đầu
+
+**Teaser Outline**:
+Khung giới thiệu đầu buổi chỉ nêu các tình huống trục trặc và câu hỏi nghịch lý kích thích tò mò trên ca thực tế sống mà không tiết lộ trước đáp án hay thuật ngữ sâu chưa học.
+_Avoid_: Chép sẵn lời giải chi tiết vào mục lục đầu buổi
+
+**Pure-Sandbox Verification**:
+Nguyên tắc giữ ví dụ minh họa thuần khiết trong phạm vi kiến thức đã học và đang dạy, đồng thời chỉ đặt câu đố biến đổi đúng thành phần vừa giảng sau khi đã kiểm chứng không bị ngữ cảnh bao quanh làm sai lệch hành vi.
+_Avoid_: Pha trộn khái niệm chưa học làm biến dạng ngữ cảnh thử nghiệm, hỏi sang nội dung chưa dạy
+
 **Causal Bridge**:
 Cầu nối do **Local Orchestrator** biên soạn khi tổng hợp bài học, nối **Intrinsic Limitation** của buổi vừa xong sang bài học kế tiếp thật sự trên lộ trình.
 _Avoid_: Mục lục chương sau, lời chào kết bài

@@ -12,3 +12,11 @@
 
 - `Engine Layer` luôn được cập nhật sạch từ `upstream/main` mà tuyệt đối không chạm vào `wiki/`, `raw/`, `labs/`, `docs/roadmap.md` hay lịch học cá nhân.
 - `Specialized Layer` (`CLAUDE.md`, `GLOSSARY.md`, `docs/notebooklm-system-prompt.md`, `docs/template-lich-hoc.md`) được may đo 100% cho ngành học của người dùng ngay sau `/init` và được dệt tự động các cải tiến mới mỗi lần nâng cấp.
+
+### Hiệu chỉnh thực nghiệm từ phiên đối chứng A/B
+
+Thực nghiệm cho thấy nếu chỉ nhồi checklist và định nghĩa vào ít lượt lớn, giảng viên AI sẽ khô cứng (mất ẩn dụ, đổ từ điển đầu mục), spoil đáp án ở `/outline`, lọt từ khóa quản trị (`Zero-Ghost`/`Thực thể ma`), và dễ pha trộn kiến thức chưa học làm hỏng câu đố. Do đó khóa thêm 4 chuẩn vận hành mặc định:
+- **`Atomic Micro-Turn`:** Mỗi lượt `/teach` chỉ dạy đúng 1 cơ chế/điểm vỡ vi mô (`5–7` nhịp/buổi, tối đa `<= 6` mục/ngày khi lập lịch).
+- **`Experiential Contrast Flow`:** Mở bằng tình huống/mẫu thói quen cũ còn lỗi + Hook nghịch lý ➔ ẩn dụ đời thường bắt buộc ➔ mổ xẻ cơ chế nhân quả gốc (giải nghĩa cuốn chiếu trong câu, **0 danh sách từ điển đầu bài**) ➔ chuẩn hành nghề thực chiến + tối đa 1 bảng Markdown + 1 quy tắc bỏ túi & 2 câu hỏi tự kiểm.
+- **`Teaser Outline`:** `/outline` chỉ nêu triệu chứng/câu hỏi gợi tò mò trên ca thực tế, cấm spoil trước lời giải hay thuật ngữ sâu chưa học.
+- **`Pure-Sandbox Verification`:** Ví dụ minh họa chỉ dùng kiến thức đã học và đang dạy; câu đố chỉ đổi đúng thành phần vừa giảng trong nhịp đó và tự kiểm chứng logic trên ngữ cảnh thật. Mở rộng Blacklist ẩn thêm `Zero-Ghost`/`Thực thể ma`, và cấm xuất LaTeX thô (`\( ... \)`, `$...$`) trên khung chat NotebookLM.

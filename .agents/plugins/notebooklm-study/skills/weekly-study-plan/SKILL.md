@@ -46,6 +46,8 @@ Generate a validated weekly schedule (`docs/lich-hoc-*.md`) anchored to the **Si
 
 3. **Strict `Session Lesson Plan` Contract (Inside Every `Lesson Scope <= 1,400` chars):**
    - **NEVER** include `Pillar`, `Stage`, `Level`, `Metadata xuất file`, `Đích: Lv.X`, or `🎒 DEEP-DIVE BACKLOG` inside `Lesson Scope`.
+   - **Atomic Micro-Turn Budgeting:** Each `notebooklm` day MUST contain **`<= 6` numbered items** in `✅ CHECKLIST HÔM NAY`, where **1 numbered item = 1 atomic mechanism = 1 `/teach` turn** (never bundle 2–3 distinct mechanisms into one bullet). If a topic needs more than 6 atomic mechanisms, split across days.
+   - **Pure-Sandbox Scope Fence:** `⛔ Ngoài phạm vi` MUST explicitly list neighboring/unlearned mechanisms that could contaminate code demos or quizzes (e.g., listing `Flexbox, CSS Grid, Event.preventDefault()` when teaching Day 1 pure Normal Flow Box Model & basic `<button>`).
    - Always use this exact structure:
      ```text
      Buổi học: <Code> — <Title>
@@ -53,12 +55,12 @@ Generate a validated weekly schedule (`docs/lich-hoc-*.md`) anchored to the **Si
      ✅ Nền tảng Đã Học (Dùng ngay, không giảng lại từ đầu): [concise prior grounding from wiki/checklist]
      🔍 Điểm Mới Cần Định Nghĩa Gốc: [new tools/concepts requiring zero-grounding]
 
-     ✅ CHECKLIST HÔM NAY:
-     1. [Root mechanism + all variants needed before any prediction challenge]
-     2. [Real-world standard + proactive edge-cases + 0 ghost abstractions]
+     ✅ CHECKLIST HÔM NAY (N nhịp vi mô tách riêng, mỗi mục = 1 lượt /teach, cấm gộp):
+     1. [1 atomic mechanism + all variants needed before any prediction challenge]
+     2. [1 real-world standard + proactive edge-cases + 0 ghost abstractions]
 
-     ⛔ Ngoài phạm vi (Cấm giảng ở cả /teach & /flash-2):
-     - [Topics present in source docs that belong to other sessions]
+     ⛔ Ngoài phạm vi (Cấm giảng & cấm dùng trong code mẫu/câu đố):
+     - [Topics present in source docs or neighboring features that belong to other sessions]
      ```
 
 4. **Zero-Jump Audit & Sources:**

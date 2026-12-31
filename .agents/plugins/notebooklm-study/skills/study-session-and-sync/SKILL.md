@@ -52,8 +52,8 @@ Handles all interactive learning turns via NotebookLM MCP and one-command lesson
 3. **Run Automated `CLAUDE.md` Pipeline (No Pause Unless `BLOCKED`):**
    1. **`/pre-ingest` (11-Rule Invisible Pedagogy Audit & Auto-Enrich):**
       - Verify factual claims against authoritative domain sources (stop if `BLOCKED`).
-      - Strip any leaked pedagogical scaffold labels (`Zero-Grounding`, `Zero-Tab Glossary`, `Hand-Trace`, `Code Anchor`, `What-if`, `Bước 1..4`, `Rule 1..11`).
-      - Remove any `Ghost Abstractions` (empty DOM nodes, dummy classes/wrappers).
+      - Strip any leaked pedagogical scaffold labels (`Zero-Grounding`, `Zero-Tab Glossary`, `Hand-Trace`, `Root Engine`, `Golden Rule`, `2 Trục Căng thẳng`, `Code Anchor`, `What-if Mutation`, `Myth-Busting`, `Single-Scene`, `Zero-Ghost`, `Thực thể ma`, `Ghost Entity`, `Ghost Node`, `Atomic Micro-Turn`, `Experiential Contrast Flow`, `Teaser Outline`, `Pure-Sandbox`, `Prior Grounding`, `Scope Fence`, `Session Lesson Plan`, `Bước 1..4`, `Phần 1..4`, `70%/30%`, `Rule 1..11`).
+      - Remove any `Ghost Abstractions` (empty DOM nodes, dummy classes/wrappers) and verify code blocks obey `Pure-Sandbox` semantics (no unlearned properties distorting parent-child context).
       - Ensure root domain mechanism depth, real-world standard + 2-axis trade-off + concrete deliverable anchor, `100%` Mermaid diagrams (zero ASCII boxes), Markdown tables (escaped `\|`), and 2-way Flashcards ↔ Body sync.
       - Fold any delayed `/flash-2` explanation of a main-lesson API/concept directly back into the main body section.
       - **Synthesize `## 🔗 CẦU NỐI NHÂN QUẢ (CAUSAL BRIDGE)`:** Connect NotebookLM's `## ⚠️ GIỚI HẠN ...` to the real next lesson/threshold in `docs/roadmap.md`.

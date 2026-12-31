@@ -37,12 +37,12 @@ Bối cảnh xuyên suốt hôm nay: [1 ca thực tế / hệ thống duy nhất
 ✅ Nền tảng Đã Học (Dùng ngay, không giảng lại từ đầu): [khái niệm đã vững từ buổi trước]
 🔍 Điểm Mới Cần Định Nghĩa Gốc: [khái niệm/công cụ nền mới]
 
-✅ CHECKLIST HÔM NAY:
-1. [Cơ chế nhân quả gốc — đủ mọi biến thể trước khi đặt câu đố dự đoán]
-2. [Chuẩn hành nghề thực tế + tình huống biên + không thực thể giả]
+✅ CHECKLIST HÔM NAY (Tối đa 5–6 nhịp vi mô tách riêng; mỗi mục = 1 nhịp /teach = 1 cơ chế duy nhất):
+1. [1 cơ chế nhân quả gốc — đủ mọi biến thể trước khi đặt câu đố dự đoán]
+2. [1 chuẩn hành nghề thực tế + tình huống biên + không thành phần/bước đệm rỗng]
 
-⛔ Ngoài phạm vi (Cấm giảng ở cả /teach & /flash-2):
-- [Chủ đề có trong tài liệu nguồn nhưng thuộc buổi khác]
+⛔ Ngoài phạm vi (Cấm giảng & cấm đưa vào ví dụ mẫu/câu đố):
+- [Chủ đề có trong tài liệu nguồn hoặc khái niệm lân cận thuộc buổi khác]
 ```
 
 ### Nguồn tài liệu (nạp vào NotebookLM — hỗ trợ URL, file trong `sources/`, Drive, Text)
