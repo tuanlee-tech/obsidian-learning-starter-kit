@@ -1305,7 +1305,7 @@ def _run_git(args: list[str], check: bool = False) -> subprocess.CompletedProces
 def cmd_sync_upstream(args: argparse.Namespace) -> int:
     origin_res = _run_git(["remote", "get-url", "origin"])
     origin_url = origin_res.stdout.strip() if origin_res.returncode == 0 else ""
-    if "obsidian-learning-starter-kit" in origin_url.lower():
+    if "tuanlee-tech/obsidian-learning-starter-kit" in origin_url.lower():
         print(
             json.dumps(
                 {
