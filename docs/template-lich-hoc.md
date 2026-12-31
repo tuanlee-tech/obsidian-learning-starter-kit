@@ -2,9 +2,8 @@
 
 > **Cách dùng:** Skill `weekly-study-plan` tạo `docs/lich-hoc-<pillar>-tuan-X.md` từ [`roadmap.md`](./roadmap.md).
 > **Luật cứng:**
-> - **Tối đa `1–2` khái niệm lõi / tuần** (khai báo trong khối ```` ```week-meta ````).
-> - **Tỉ lệ `70%` Nguyên lý bất biến / `30%` Công cụ** trên hệ thống/ca sống duy nhất.
-> - Mỗi ngày `notebooklm` có khối `Lesson Scope ≤ 1.400 ký tự` (ghép cùng `docs/notebooklm-system-prompt.md ≤ 8.350 ký tự` luôn `< 10.000`).
+> - **Tối đa `1–2` khái niệm lõi / tuần** (khai báo trong khối ```` ```week-meta ```` — chỉ dành cho Local Orchestrator).
+> - **Phân vai `Local Orchestrator ↔ Single-Session Instructor`:** Tuyệt đối không ghi `Pillar`, `Stage`, `Level` hay lộ trình tương lai vào bên trong khối `Lesson Scope (≤ 1.400 ký tự)` gửi NotebookLM. Dùng cấu trúc **Session Lesson Plan** (`Bối cảnh xuyên suốt`, `✅ Nền tảng Đã Học`, `🔍 Điểm Mới`, `✅ CHECKLIST HÔM NAY`, `⛔ Ngoài phạm vi`).
 > - Kiểm tra bắt buộc: `python3 .agents/plugins/notebooklm-study/scripts/study_helper.py check-week docs/<file>.md --strict`.
 
 ---
@@ -17,10 +16,8 @@
 ```week-meta
 Stage: T2
 Pillar: 01-tru-cot-1
-Core Concepts:
-  1. [Khái niệm lõi 1]
-  2. [Khái niệm lõi 2]
-Prerequisites: [[slug-bai-da-hoc]]
+Core Concepts: [Khái niệm lõi 1 không dấu phẩy]; [Khái niệm lõi 2 tối đa 2 mục]
+Prerequisites: none
 Gate Required: none
 ```
 
@@ -30,25 +27,29 @@ Gate Required: none
 
 ## Ngày 1 — [Nguyên lý bất biến #1 (~70%)]
 
+- **Tên NotebookLM gợi ý:** `W1D1: [Chủ đề ngắn gọn]`
+- **File lưu sau khi `/export`:** `raw/w1d1-[slug].md`
+
 ### Lesson Scope (≤ 1.400 ký tự)
 ```text
 Buổi học: Tuần X — Ngày 1 — [Chủ đề]
-Pillar: [01-tru-cot-1] | Stage: [T2] | Mode: 70% Invariant Principle
-Nền tảng học viên: [Trạng thái hiện tại]
+Bối cảnh xuyên suốt hôm nay: [1 ca thực tế / hệ thống duy nhất cho cả buổi]
+✅ Nền tảng Đã Học (Dùng ngay, không giảng lại từ đầu): [khái niệm đã vững từ buổi trước]
+🔍 Điểm Mới Cần Định Nghĩa Gốc: [khái niệm/công cụ nền mới]
 
 ✅ CHECKLIST HÔM NAY:
-1. [Nỗi đau → Ẩn dụ → Hand-Trace cơ chế gốc]
-2. [Biến thể cần suy diễn qua What-if Mutation]
+1. [Cơ chế nhân quả gốc — đủ mọi biến thể trước khi đặt câu đố dự đoán]
+2. [Chuẩn hành nghề thực tế + tình huống biên + không thực thể giả]
 
-🎒 DEEP-DIVE BACKLOG MẶC ĐỊNH:
-- [Chủ đề vượt trần tầng hiện tại] → Đích: [T3 / T4 — Trụ cột]
+⛔ Ngoài phạm vi (Cấm giảng ở cả /teach & /flash-2):
+- [Chủ đề có trong tài liệu nguồn nhưng thuộc buổi khác]
 ```
 
 ### Nguồn tài liệu (nạp vào NotebookLM — hỗ trợ URL, file trong `sources/`, Drive, Text)
 - [Nguồn chính thống 1](https://example.com)
 
 ### Tiến độ
-- [ ] Gọi `"Tạo bài ..."` → `/teach` → trả lời `What-if Mutation` → `"kết bài"`.
+- [ ] Gọi `"Tạo bài ..."` → `/teach` → trả lời thử thách → `"kết bài"`.
 
 ---
 
@@ -58,7 +59,7 @@ Nền tảng học viên: [Trạng thái hiện tại]
 ---
 
 ## Ngày 3 — [Ánh xạ Công cụ / Thực hành (~30%)]
-*(Tương tự Ngày 1, `Mode: 30% Tooling Mapping`)*
+*(Tương tự Ngày 1)*
 
 ---
 

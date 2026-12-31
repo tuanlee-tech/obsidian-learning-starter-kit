@@ -1,11 +1,12 @@
 {
   "name": "notebooklm-study",
   "displayName": "NotebookLM Study Automation",
-  "description": "Cross-platform (Windows / macOS / Linux / Android AGY) Workspace NotebookLM MCP and study workflow plugin for Obsidian vaults: automated MCP & auth setup (/notebooklm-connect), /init onboarding, 5-day weekly plans, multi-source daily notebooks (URL, YouTube, local PDF/DOCX/audio, Drive, text) with automatic /outline, interactive /teach via MCP, and one-command /export sync into a 4-tier wiki.",
+  "description": "Cross-platform (Windows / macOS / Linux / Android AGY) Workspace NotebookLM MCP and study workflow plugin for Obsidian vaults: automated MCP & auth setup (/notebooklm-connect), /init onboarding with automatic domain specialization (domain-specializer), conflict-free upstream sync (/upgrade), 5-day weekly plans with strict Orchestrator-Instructor isolation, multi-source daily notebooks, interactive /teach via MCP, and one-command /export sync into a flat Spiral wiki.",
   "suggestedPrompts": [
     "Kết nối & cài đặt NotebookLM MCP đa nền tảng (/notebooklm-connect)",
     "Kiểm tra kết nối MCP & khởi tạo vault (/init)",
-    "Tạo lịch học tuần mới từ roadmap (5 ngày)",
+    "Cập nhật engine & quy tắc mới từ starter-kit (/upgrade)",
+    "Tạo lịch học tuần mới từ roadmap",
     "Tạo bài học hôm nay và chạy sẵn /outline"
   ]
 }

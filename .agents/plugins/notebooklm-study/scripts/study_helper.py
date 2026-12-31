@@ -19,6 +19,7 @@ Subcommands:
   check-gate <gate_path_or_stage> [--allow-pending]
   check-scope --hours H --weekly-hours W --employable-weeks E [--roles N] [--is-fullstack-entry] [--max-stage T1..T4]
   check-env [--live]
+  sync-upstream [--remote upstream] [--url URL] [--branch main] [--apply-engine] [--diff-out PATH]
   state-get
   state-set --notebook-id ID --title TITLE [--conversation-id CID]
             [--schedule PATH] [--day N] [--raw-file PATH] [--url URL]
@@ -180,8 +181,24 @@ def extract_day_sections(text: str) -> list[dict[str, Any]]:
     return sections
 
 
+def load_notebook_prefix(claude_path: Path = CLAUDE_FILE) -> str:
+    if not claude_path.exists():
+        return ""
+    text = read_text_normalized(claude_path)
+    m = re.search(r"\(`notebook_prefix`\):\*\*\s*`([^`]+)`", text)
+    if not m:
+        return ""
+    raw = m.group(1).strip()
+    return f"{raw} " if raw else ""
+
+
 def derive_prefix_from_filename(schedule_path: Path, day_num: int) -> str:
     stem = schedule_path.stem.lower()
+    m_5p2 = re.search(r"w(\d+)-(core|weekend|wknd)", stem)
+    if m_5p2:
+        wk = int(m_5p2.group(1))
+        stream = "Core" if m_5p2.group(2) == "core" else "Wknd"
+        return f"W{wk:02d}-{stream} D{day_num}"
     m_track = re.search(r"track-(\d+)-tuan-(\d+)", stem)
     if m_track:
         return f"Track {m_track.group(1)} - W{m_track.group(2)}D{day_num}"
@@ -193,6 +210,11 @@ def derive_prefix_from_filename(schedule_path: Path, day_num: int) -> str:
 
 def derive_raw_prefix(schedule_path: Path, day_num: int) -> str:
     stem = schedule_path.stem.lower()
+    m_5p2 = re.search(r"w(\d+)-(core|weekend|wknd)", stem)
+    if m_5p2:
+        wk = int(m_5p2.group(1))
+        stream = "core" if m_5p2.group(2) == "core" else "wknd"
+        return f"w{wk:02d}-{stream}-d{day_num}"
     m_track = re.search(r"track-(\d+)-tuan-(\d+)", stem)
     if m_track:
         return f"track{m_track.group(1)}-w{m_track.group(2)}d{day_num}"
@@ -363,12 +385,16 @@ def parse_day_section(schedule_path: Path, section: dict[str, Any]) -> dict[str,
     topic = re.sub(r"\*\(Đã hoàn thành.*?\)\*", "", topic).strip()
     topic_plain = topic.replace("`", "").strip()
 
+    nb_prefix = load_notebook_prefix()
     nb_title_match = re.search(r"\*\*Tên NotebookLM gợi ý:\*\*\s*`([^`]+)`", body)
     if nb_title_match:
         notebook_title = nb_title_match.group(1).strip()
     else:
         prefix = derive_prefix_from_filename(schedule_path, day_num)
-        notebook_title = f"{prefix} — {topic_plain}" if topic_plain else prefix
+        sep = ": " if re.match(r"^W\d+-(?:Core|Wknd)\s+D\d+$", prefix) else " — "
+        notebook_title = f"{prefix}{sep}{topic_plain}" if topic_plain else prefix
+    if nb_prefix and notebook_title and not notebook_title.startswith(nb_prefix.strip()):
+        notebook_title = f"{nb_prefix}{notebook_title}"
 
     raw_match = re.search(r"\*\*File lưu sau khi\s*`/export`:\*\*\s*`([^`]+)`", body)
     if raw_match:
@@ -770,12 +796,19 @@ def _inspect_gate(gate_ref: str) -> dict[str, Any]:
 
 
 def _strip_backlog_section(text: str) -> str:
-    return re.sub(
+    cleaned = re.sub(
         r"🎒\s*DEEP-DIVE BACKLOG[^\n]*\n.*?(?=\n(?:```|#{2,4}\s)|\Z)",
         "",
         text,
         flags=re.DOTALL | re.IGNORECASE,
     )
+    cleaned = re.sub(
+        r"⛔\s*(?:Rào chắn\s*)?(?:Ngoài phạm vi|OUT-OF-SCOPE)[^\n]*\n.*?(?=\n(?:```|#{2,4}\s)|\Z)",
+        "",
+        cleaned,
+        flags=re.DOTALL | re.IGNORECASE,
+    )
+    return cleaned
 
 
 def _extract_week_meta_block(text: str) -> str:
@@ -1257,6 +1290,122 @@ def cmd_check_env(args: argparse.Namespace) -> int:
     return 0 if ready else 1
 
 
+def _run_git(args: list[str], check: bool = False) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["git", *args],
+        cwd=str(VAULT_ROOT),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=check,
+    )
+
+
+def cmd_sync_upstream(args: argparse.Namespace) -> int:
+    origin_res = _run_git(["remote", "get-url", "origin"])
+    origin_url = origin_res.stdout.strip() if origin_res.returncode == 0 else ""
+    if "obsidian-learning-starter-kit" in origin_url.lower():
+        print(
+            json.dumps(
+                {
+                    "ok": True,
+                    "is_upstream_repo": True,
+                    "origin_url": origin_url,
+                    "note": "Current repo is already upstream starter-kit; skipping sync.",
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        return 0
+
+    remote = args.remote
+    url = args.url
+    branch = args.branch
+    engine_prefix = ".agents/plugins/notebooklm-study/"
+    specialized_files = (
+        "CLAUDE.md",
+        "AGENTS.md",
+        "GLOSSARY.md",
+        "README.md",
+        "docs/notebooklm-system-prompt.md",
+        "docs/template-lich-hoc.md",
+    )
+
+    remote_added = False
+    check_remote = _run_git(["remote", "get-url", remote])
+    if check_remote.returncode != 0:
+        add_res = _run_git(["remote", "add", remote, url])
+        if add_res.returncode != 0:
+            raise RuntimeError(f"Failed to add remote '{remote}': {add_res.stderr.strip()}")
+        remote_added = True
+
+    fetch_res = _run_git(["fetch", remote, branch])
+    if fetch_res.returncode != 0:
+        raise RuntimeError(f"Failed to fetch {remote}/{branch}: {fetch_res.stderr.strip()}")
+
+    target_ref = f"{remote}/{branch}"
+    sha_res = _run_git(["rev-parse", target_ref])
+    upstream_sha = sha_res.stdout.strip() if sha_res.returncode == 0 else ""
+
+    ns_res = _run_git(["diff", "--name-status", f"HEAD..{target_ref}"])
+    if ns_res.returncode != 0:
+        raise RuntimeError(f"Failed to diff HEAD..{target_ref}: {ns_res.stderr.strip()}")
+
+    engine_changes: list[str] = []
+    specialized_changes: list[str] = []
+    for line in ns_res.stdout.splitlines():
+        parts = line.split("\t")
+        if len(parts) < 2:
+            continue
+        status_code = parts[0]
+        rel_path = parts[-1].replace("\\", "/")
+        if rel_path.startswith(engine_prefix):
+            if "/.state/" in rel_path or "/__pycache__/" in rel_path:
+                continue
+            engine_changes.append(f"{status_code}\t{rel_path}")
+        elif rel_path in specialized_files:
+            specialized_changes.append(f"{status_code}\t{rel_path}")
+
+    engine_applied = False
+    if args.apply_engine and engine_changes:
+        co_res = _run_git(["checkout", target_ref, "--", ".agents/plugins/notebooklm-study"])
+        if co_res.returncode != 0:
+            raise RuntimeError(f"Failed to apply engine layer from {target_ref}: {co_res.stderr.strip()}")
+        engine_applied = True
+
+    diff_out_written: str | None = None
+    if args.diff_out:
+        diff_res = _run_git(["diff", f"HEAD..{target_ref}", "--", *specialized_files])
+        if diff_res.returncode != 0:
+            raise RuntimeError(f"Failed to generate template diff: {diff_res.stderr.strip()}")
+        out_path = Path(args.diff_out)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(diff_res.stdout, encoding="utf-8")
+        diff_out_written = str(out_path)
+
+    print(
+        json.dumps(
+            {
+                "ok": True,
+                "is_upstream_repo": False,
+                "remote": remote,
+                "branch": branch,
+                "remote_added": remote_added,
+                "upstream_sha": upstream_sha,
+                "engine_changes": engine_changes,
+                "engine_applied": engine_applied,
+                "specialized_template_changes": specialized_changes,
+                "diff_out": diff_out_written,
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
+    return 0
+
+
 def cmd_state_get(_args: argparse.Namespace) -> int:
     if not STATE_FILE.exists():
         print(json.dumps({"active": False, "state_file": str(STATE_FILE)}, ensure_ascii=False, indent=2))
@@ -1358,6 +1507,18 @@ def build_parser() -> argparse.ArgumentParser:
     s_ce = sub.add_parser("check-env", help="Run cross-platform health check for uv, auth, prompt, and vault")
     s_ce.add_argument("--live", action="store_true", help="Also run `uvx nlm doctor` for live auth/version verification")
     s_ce.set_defaults(func=cmd_check_env)
+
+    s_su = sub.add_parser("sync-upstream", help="Safely fetch starter-kit updates (Engine Layer + template diff)")
+    s_su.add_argument("--remote", default="upstream", help="Upstream git remote name (default: upstream)")
+    s_su.add_argument(
+        "--url",
+        default="https://github.com/tuanlee-tech/obsidian-learning-starter-kit.git",
+        help="Upstream git URL if remote does not exist yet",
+    )
+    s_su.add_argument("--branch", default="main", help="Upstream branch name (default: main)")
+    s_su.add_argument("--apply-engine", action="store_true", help="Apply .agents/plugins/notebooklm-study/ updates")
+    s_su.add_argument("--diff-out", help="Write Specialized Layer diff to this file")
+    s_su.set_defaults(func=cmd_sync_upstream)
 
     s_sg = sub.add_parser("state-get", help="Read active notebook state")
     s_sg.set_defaults(func=cmd_state_get)
